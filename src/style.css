@@ -1,0 +1,328 @@
+/* ============ GRAVITY PORTFOLIO — brutalist playground ============ */
+:root{
+  --paper:#F5F0E8;
+  --ink:#16130E;
+  --sticky:#FFE566;
+  --red:#FF4444;
+  --green:#7AE582;
+  --shadow: 0 10px 24px rgba(20,15,5,.22), 0 3px 6px rgba(20,15,5,.18);
+  --shadow-big: 0 22px 44px rgba(20,15,5,.30), 0 6px 12px rgba(20,15,5,.22);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{
+  margin:0; overflow:hidden;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:"DM Mono", ui-monospace, "Courier New", monospace;
+  user-select:none; -webkit-user-select:none;
+  touch-action:none;
+}
+/* paper noise overlay */
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+  opacity:.5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.06'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* faint grid like a whiteboard/notebook */
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:
+    linear-gradient(rgba(22,19,14,.045) 1px, transparent 1px) 0 0/100% 48px,
+    linear-gradient(90deg, rgba(22,19,14,.045) 1px, transparent 1px) 0 0/48px 100%;
+}
+
+#stage{position:fixed; inset:0; z-index:2;}
+#ghosts{position:fixed; inset:0; z-index:1; pointer-events:none;}
+#confetti{position:fixed; inset:0; z-index:50; pointer-events:none;}
+
+/* ---------------- HUD ---------------- */
+#hud{
+  position:fixed; top:14px; left:18px; z-index:40; pointer-events:none;
+  display:flex; flex-direction:column; gap:6px; max-width:62vw;
+}
+#hud .brand{
+  font-family:"Archivo Black","Space Grotesk",Impact,system-ui,sans-serif;
+  font-size:clamp(15px,2.2vw,22px); letter-spacing:.04em; line-height:1;
+  text-transform:uppercase;
+}
+#hud .brand em{font-style:normal; background:var(--red); color:#fff; padding:1px 6px; margin-left:6px; transform:rotate(-2deg); display:inline-block;}
+#hud .hint{
+  font-family:"Caveat","Segoe Print","Comic Sans MS",cursive;
+  font-size:clamp(15px,2vw,20px); color:#5a5142; transform:rotate(-1deg);
+}
+#progress{
+  display:flex; align-items:center; gap:10px; margin-top:2px;
+  font-size:12px; letter-spacing:.05em;
+}
+#progress .bar{
+  width:160px; height:10px; background:#fff; border:2px solid var(--ink);
+  box-shadow:3px 3px 0 var(--ink); position:relative; overflow:hidden;
+}
+#progress .bar i{
+  position:absolute; inset:0; width:0%; background:var(--green);
+  background-image:repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 6px, transparent 6px 12px);
+  transition:width .4s cubic-bezier(.6,1.6,.4,1);
+}
+
+/* ---------------- buttons ---------------- */
+.btn{
+  pointer-events:auto; cursor:pointer; border:2.5px solid var(--ink);
+  background:#fff; color:var(--ink);
+  font-family:"Space Grotesk","Archivo Black",system-ui,sans-serif; font-weight:700;
+  font-size:14px; padding:10px 16px;
+  box-shadow:4px 4px 0 var(--ink);
+  transition:transform .12s, box-shadow .12s;
+}
+.btn:hover{transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--ink);}
+.btn:active{transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink);}
+#shakeBtn{position:fixed; right:18px; bottom:18px; z-index:40; background:var(--sticky);}
+#topRight{position:fixed; right:18px; top:14px; z-index:40; display:flex; gap:8px;}
+#soundBtn{width:44px; padding:10px 0; text-align:center;}
+#soundBtn.on{background:var(--green);}
+#tiltBtn{display:none; background:#fff;}
+#tiltBtn.show{display:block;}
+#tiltBtn.on{background:var(--green);}
+
+/* ---------------- ghost target zones ---------------- */
+.ghost{
+  position:absolute; border:2px dashed rgba(22,19,14,.18); border-radius:6px;
+  display:flex; align-items:center; justify-content:center;
+  transition:border-color .2s, background .2s, opacity .4s;
+}
+.ghost span{
+  font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+  color:rgba(22,19,14,.30); text-align:center; padding:4px;
+}
+.ghost.round{border-radius:50%;}
+.ghost.active{border-color:var(--red); background:rgba(255,68,68,.05); border-style:solid;}
+.ghost.inRange{border-color:#2faa55; background:rgba(122,229,130,.18);}
+.ghost.done{opacity:0; transition:opacity .8s;}
+
+/* ---------------- pieces (generic) ---------------- */
+.piece{
+  position:absolute; left:0; top:0; will-change:transform; cursor:grab;
+  filter:drop-shadow(0 10px 14px rgba(20,15,5,.25));
+}
+.piece .inner{
+  width:100%; height:100%; position:relative; overflow:hidden;
+  filter:blur(2.6px) saturate(.65) contrast(.92);
+  transition:filter .35s;
+}
+.piece.held{cursor:grabbing; z-index:30 !important; filter:drop-shadow(0 26px 30px rgba(20,15,5,.35));}
+.piece.held .inner{filter:blur(1.4px) saturate(.8);}
+.piece.placed{cursor:default;}
+.piece.placed .inner{filter:none;}
+.piece.snapping{transition:transform .28s cubic-bezier(.5,1.5,.4,1);}
+.piece.deco .inner{filter:none; overflow:visible;}
+.piece.deco{cursor:grab;}
+
+/* paper texture on cards */
+.papered{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.05'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)'/%3E%3C/svg%3E");
+}
+
+/* placement feedback */
+@keyframes glowPulse{
+  0%{box-shadow:0 0 0 0 rgba(122,229,130,.9);}
+  100%{box-shadow:0 0 0 26px rgba(122,229,130,0);}
+}
+.piece.justPlaced .inner{animation:glowPulse .7s ease-out 1;}
+.checkmark{
+  position:absolute; right:-12px; top:-12px; width:34px; height:34px; z-index:5;
+  background:var(--green); border:2.5px solid var(--ink); border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-weight:900; font-family:"Space Grotesk",sans-serif; font-size:18px;
+  animation:checkPop 1.4s cubic-bezier(.5,1.8,.4,1) forwards;
+}
+@keyframes checkPop{
+  0%{transform:scale(0) rotate(-40deg); opacity:0;}
+  18%{transform:scale(1.25) rotate(6deg); opacity:1;}
+  30%{transform:scale(1) rotate(0);}
+  75%{opacity:1; transform:scale(1);}
+  100%{opacity:0; transform:scale(.6);}
+}
+@keyframes celebratePulse{
+  0%,100%{transform:scale(1);}
+  50%{transform:scale(1.045);}
+}
+.piece.celebrate .inner{animation:celebratePulse 1s ease-in-out 3, glowPulse 1s ease-out 2;}
+
+/* ================= ELEMENT DESIGNS ================= */
+
+/* 1 — name card */
+.el-name{background:#fff; border:3px solid var(--ink); padding:8% 9%;
+  display:flex; flex-direction:column; justify-content:center; gap:4%;}
+.el-name h1{
+  font-family:"Archivo Black","Space Grotesk",Impact,sans-serif; margin:0;
+  font-size:2.4em; line-height:.95; letter-spacing:-.01em; text-transform:uppercase;
+}
+.el-name h1 span{color:var(--red);}
+.el-name p{margin:0; font-size:.95em; letter-spacing:.18em; text-transform:uppercase;}
+.el-name .corner{position:absolute; right:8px; bottom:6px;
+  font-family:"Caveat",cursive; font-size:1.1em; color:#8a7f6c; transform:rotate(-3deg);}
+.el-name::before{content:""; position:absolute; left:0; top:0; bottom:0; width:10px; background:var(--red);}
+
+/* 2 — polaroid */
+.el-polaroid{background:#fff; padding:6% 6% 0; border:1px solid #e2dccd;}
+.el-polaroid img{width:100%; height:74%; object-fit:cover; display:block; background:#ddd; pointer-events:none;}
+.el-polaroid figcaption{
+  font-family:"Caveat","Segoe Print",cursive; text-align:center;
+  font-size:1.5em; padding-top:2%; transform:rotate(-2deg); color:#33302a;
+}
+.el-polaroid .tape{
+  position:absolute; left:50%; top:-9px; width:46%; height:20px; transform:translateX(-50%) rotate(-2deg);
+  background:rgba(255,240,170,.75); border-left:1px dashed rgba(0,0,0,.12);
+  border-right:1px dashed rgba(0,0,0,.12); box-shadow:0 2px 3px rgba(0,0,0,.12); z-index:3;
+}
+
+/* 3 — sticky notes */
+.el-sticky{
+  background:linear-gradient(160deg, #FFEf8a 0%, var(--sticky) 55%, #f5d33f 100%);
+  padding:9% 10%; display:flex; flex-direction:column; gap:5%;
+  box-shadow:inset 0 -14px 18px rgba(160,120,0,.14);
+}
+.el-sticky::after{ /* folded corner */
+  content:""; position:absolute; right:0; bottom:0; width:0; height:0;
+  border-left:22px solid rgba(120,90,0,.18); border-top:22px solid transparent;
+}
+.el-sticky h3{
+  margin:0; font-family:"Space Grotesk","Archivo Black",sans-serif; font-weight:700;
+  font-size:1.35em; text-transform:uppercase; letter-spacing:.02em;
+  border-bottom:2.5px solid rgba(22,19,14,.8); padding-bottom:4%;
+}
+.el-sticky ul{margin:0; padding:0; list-style:none; font-family:"Caveat",cursive; font-size:1.45em; line-height:1.25;}
+.el-sticky ul li::before{content:"– ";}
+
+/* 4 — project cards */
+.el-project{background:#fff; border:3px solid var(--ink); display:flex; flex-direction:column;}
+.el-project .shot{height:56%; overflow:hidden; border-bottom:3px solid var(--ink); position:relative;}
+.el-project .shot img{width:100%; height:100%; object-fit:cover; display:block; pointer-events:none;}
+.el-project .shot .no{
+  position:absolute; left:0; top:0; background:var(--ink); color:#fff;
+  font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:.8em; padding:3px 9px;
+}
+.el-project .meta{padding:6% 8%; display:flex; flex-direction:column; gap:3%; flex:1;}
+.el-project h3{margin:0; font-family:"Archivo Black","Space Grotesk",sans-serif; font-size:1.5em; text-transform:uppercase;}
+.el-project p{margin:0; font-size:.82em; line-height:1.45; color:#494337;}
+.el-project .tags{margin-top:auto; display:flex; gap:6px; flex-wrap:wrap;}
+.el-project .tags b{font-size:.66em; border:1.5px solid var(--ink); padding:2px 7px; font-weight:500; background:var(--paper);}
+.el-project.hl-red .shot .no{background:var(--red);}
+.el-project.hl-green .shot .no{background:#1d8f4a;}
+
+/* 5 — contact ripped tab */
+.el-contact{
+  background:#fff;
+  clip-path:polygon(0% 12%, 4% 4%, 10% 9%, 17% 2%, 26% 8%, 34% 1%, 43% 7%, 52% 2%, 61% 8%, 70% 3%, 79% 9%, 88% 3%, 95% 8%, 100% 14%, 99% 88%, 94% 95%, 86% 90%, 77% 97%, 67% 91%, 57% 98%, 47% 92%, 37% 98%, 27% 91%, 17% 97%, 9% 91%, 3% 96%, 0% 86%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6%;
+}
+.el-contact small{font-family:"Caveat",cursive; font-size:1.3em; color:#7c7260; transform:rotate(-2deg);}
+.el-contact a{
+  font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:1.05em;
+  color:var(--ink); text-decoration:none; background:var(--green); border:2px solid var(--ink);
+  padding:6px 12px; box-shadow:3px 3px 0 var(--ink); transform:rotate(-1deg); white-space:nowrap;
+}
+
+/* 6 — resume folder tab */
+.el-resume{filter:none;}
+.el-resume .folder{
+  position:absolute; inset:0; top:26%;
+  background:linear-gradient(180deg,#EFC97C,#E3B45B); border:2.5px solid #9a7227;
+  border-radius:4px 10px 6px 6px;
+  display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.el-resume .tab{
+  position:absolute; left:6%; top:0; height:30%; width:46%;
+  background:#EFC97C; border:2.5px solid #9a7227; border-bottom:none; border-radius:8px 8px 0 0;
+  font-size:.62em; letter-spacing:.12em; display:flex; align-items:center; justify-content:center;
+  color:#6b4d12; text-transform:uppercase;
+}
+.el-resume button{
+  all:unset; cursor:pointer; font-family:"Space Grotesk",sans-serif; font-weight:700;
+  font-size:.95em; background:#fff; border:2px solid var(--ink); padding:6px 12px;
+  box-shadow:3px 3px 0 var(--ink); white-space:nowrap;
+}
+
+/* 7 — social pills */
+.el-pill{
+  border-radius:999px; display:flex; align-items:center; justify-content:center; gap:7px;
+  font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:.85em;
+  border:2.5px solid var(--ink); color:#fff; white-space:nowrap;
+}
+.el-pill .dot{width:10px; height:10px; border-radius:50%; background:#fff; flex:none;}
+.el-pill.gh{background:#24292F;}
+.el-pill.x{background:#0F1419;}
+.el-pill.dr{background:#EA4C89;}
+
+/* 8 — quote / typewriter paper */
+.el-quote{
+  background:#FBF8F1; border:1px solid #d8d0bd; border-top:6px double #c9bfa6;
+  padding:6% 7%; display:flex; flex-direction:column; justify-content:center;
+}
+.el-quote p{margin:0; font-size:.95em; line-height:1.55;}
+.el-quote p::before{content:"“ "; color:var(--red); font-weight:700;}
+.el-quote p::after{content:" ”"; color:var(--red); font-weight:700;}
+.el-quote cite{margin-top:4%; font-style:normal; font-family:"Caveat",cursive; font-size:1.25em; align-self:flex-end; color:#6c6352;}
+.el-quote .holes{position:absolute; left:10px; top:0; bottom:0; display:flex; flex-direction:column; justify-content:space-evenly;}
+.el-quote .holes i{width:9px; height:9px; border-radius:50%; background:var(--paper); box-shadow:inset 0 1px 2px rgba(0,0,0,.25);}
+
+/* 9 — open to work badge */
+.el-badge{border-radius:50%; background:#1d8f4a; border:3px solid var(--ink);
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:inset 0 0 0 6px #fff, inset 0 0 0 9px #1d8f4a;}
+.el-badge svg{width:100%; height:100%; animation:spinBadge 14s linear infinite;}
+@keyframes spinBadge{to{transform:rotate(360deg);}}
+.el-badge .star{position:absolute; font-size:1.6em; color:#fff;
+  font-family:"Space Grotesk",sans-serif; font-weight:700;}
+
+/* 10 — decorations */
+.deco-star svg, .deco-shape svg{display:block; width:100%; height:100%; overflow:visible;}
+
+/* ---------------- intro toast ---------------- */
+#toast{
+  position:fixed; left:50%; bottom:26px; transform:translateX(-50%); z-index:45;
+  background:var(--ink); color:var(--paper); padding:12px 20px;
+  font-size:13px; letter-spacing:.03em; border:2px solid var(--ink);
+  box-shadow:5px 5px 0 rgba(22,19,14,.25);
+  animation:toastIn .5s cubic-bezier(.5,1.6,.4,1);
+  max-width:86vw; text-align:center;
+}
+#toast b{color:var(--sticky);}
+@keyframes toastIn{from{transform:translate(-50%,80px); opacity:0;}}
+#toast.bye{transition:opacity .6s, transform .6s; opacity:0; transform:translate(-50%,60px);}
+
+/* ---------------- celebration ---------------- */
+#celebrate{
+  position:fixed; inset:0; z-index:60; display:none;
+  align-items:center; justify-content:center; flex-direction:column; gap:22px;
+  pointer-events:none;
+}
+#celebrate.show{display:flex;}
+#celebrate .msg{
+  font-family:"Archivo Black","Space Grotesk",Impact,sans-serif;
+  font-size:clamp(26px,6vw,64px); text-transform:uppercase; text-align:center; line-height:1.05;
+  background:var(--paper); border:4px solid var(--ink); box-shadow:10px 10px 0 var(--ink);
+  padding:18px 30px; transform:rotate(-2deg);
+  animation:stampIn .55s cubic-bezier(.4,1.9,.5,1) both;
+}
+#celebrate .msg em{font-style:normal; color:var(--red);}
+@keyframes stampIn{from{transform:rotate(8deg) scale(2.4); opacity:0;} to{transform:rotate(-2deg) scale(1); opacity:1;}}
+#celebrate .cta{
+  pointer-events:auto; text-decoration:none; color:var(--ink);
+  font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:clamp(15px,2.4vw,22px);
+  background:var(--green); border:3px solid var(--ink); box-shadow:6px 6px 0 var(--ink);
+  padding:14px 28px; animation:ctaUp .6s .35s cubic-bezier(.4,1.8,.5,1) both;
+}
+@keyframes ctaUp{from{transform:translateY(120px); opacity:0;} to{transform:none; opacity:1;}}
+#celebrate .cta:hover{transform:translate(-2px,-2px); box-shadow:8px 8px 0 var(--ink);}
+#celebrate .again{
+  pointer-events:auto; font-family:"Caveat",cursive; font-size:20px; color:#5a5142;
+  background:none; border:none; cursor:pointer; text-decoration:underline;
+  animation:ctaUp .6s .55s both;
+}
+
+@media (max-width:760px){
+  #hud .hint{display:none;}
+  #progress .bar{width:110px;}
+  .btn{font-size:12px; padding:8px 12px;}
+}
